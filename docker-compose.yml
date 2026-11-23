@@ -1,0 +1,97 @@
+# Local stack: Floci (AWS emulator) + Postgres + streaks-service.
+#   npm run build:lambda                         -> builds dist/finalize-challenges.zip (once, and after changing the Lambda)
+#   docker compose up --build                    -> Floci, Postgres, init job, migrations, streaks-service
+#   docker compose --profile mock up --build     -> same + a MOCK habits-service on :3001 (if Ahmed's is not ready)
+# Inside this network services reach each other by NAME (floci, postgres, streaks-service, habits-service), never localhost.
+
+x-aws-env: &aws-env
+  AWS_ENDPOINT_URL: http://floci:4566
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: test            # Floci accepts any non-empty credentials
+  AWS_SECRET_ACCESS_KEY: test
+
+networks:
+  default:
+    name: streaks-net                 # fixed name so Floci can attach its Lambda containers to the SAME network
+
+services:
+  floci:                              # the local AWS
+    image: floci/floci:latest
+    ports:
+      - "4566:4566"
+    environment:
+      FLOCI_HOSTNAME: floci                              # URLs Floci returns use this name
+      FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: streaks-net  # Lambda containers join our network, so they can reach streaks-service
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock        # needed for Lambda (real containers) and the web console
+
+  floci-init:                         # one-shot job: creates KMS key, SSM token, secret, log group, bucket, IAM roles, Lambda
+    image: amazon/aws-cli:latest
+    depends_on: [floci]
+    environment:
+      <<: *aws-env
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token-123}
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/streaks_dev
+      STREAKS_SERVICE_URL: http://streaks-service:3002
+    volumes:
+      - ./scripts/floci-init.sh:/init/floci-init.sh:ro
+      - ./infra:/infra:ro
+      - ./dist:/dist:ro                                  # holds finalize-challenges.zip (npm run build:lambda)
+    entrypoint: ["/bin/sh", "/init/floci-init.sh"]
+    restart: "no"
+
+  postgres:                           # swap for Neon by changing the secret value in floci-init (then this is not needed)
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: streaks_dev
+    ports:
+      - "5433:5432"                   # 5433 on your machine so it does not clash with a Postgres already on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d streaks_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:                            # one-shot job: creates the tables, then exits
+    build: .
+    command: ["node", "scripts/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/streaks_dev
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  streaks-service:
+    build: .
+    ports:
+      - "3002:3002"
+    environment:
+      <<: *aws-env
+      PORT: 3002
+      HABITS_SERVICE_URL: http://habits-service:3001
+      # No INTERNAL_TOKEN and no DATABASE_URL here on purpose: both are read from AWS (Floci) at startup.
+      SSM_INTERNAL_TOKEN_PARAM: /habit-tracker/internal-token
+      SECRET_DATABASE_URL_ID: habit-tracker/streaks/database-url
+      CLOUDWATCH_LOG_GROUP: /habit-tracker/streaks-service
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      floci-init: { condition: service_completed_successfully }
+
+  habits-service:                     # MOCK, only with --profile mock
+    profiles: ["mock"]
+    image: node:20-alpine
+    working_dir: /mock
+    volumes:
+      - ./dev:/mock:ro
+    environment:
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-local-dev-internal-token-123}
+    command: ["node", "mock-habits-service.js"]
+    ports:
+      - "3001:3001"
+
+volumes:
+  pgdata:

@@ -1,0 +1,9 @@
+node_modules
+.env
+.git
+tests
+dev
+infra
+lambda
+dist
+*.md

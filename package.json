@@ -1,0 +1,31 @@
+{
+  "name": "streaks-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "streaks-service: check-ins, streaks, challenge progress and missed-day notes (follows gateway/docs/api-contract.md v0.1)",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "test": "node --test tests/*.test.js",
+    "build:lambda": "node scripts/build-lambda.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "^3.1175.0",
+    "@aws-sdk/client-secrets-manager": "^3.1175.0",
+    "@aws-sdk/client-ssm": "^3.1175.0",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
+    "nodemon": "^3.1.7"
+  }
+}

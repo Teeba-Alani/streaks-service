@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "ReadInternalToken", "Effect": "Allow", "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:__REGION__:__ACCOUNT_ID__:parameter/habit-tracker/internal-token" },
+    { "Sid": "ReadDatabaseSecret", "Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:habit-tracker/streaks/database-url*" },
+    { "Sid": "DecryptWithProjectKey", "Effect": "Allow", "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:__REGION__:__ACCOUNT_ID__:key/*" },
+    { "Sid": "WriteOwnLogs", "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/habit-tracker/streaks-service",
+        "arn:aws:logs:__REGION__:__ACCOUNT_ID__:log-group:/habit-tracker/streaks-service:*"
+      ] }
+  ]
+}
