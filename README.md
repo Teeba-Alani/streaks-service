@@ -57,7 +57,10 @@ TEST_DATABASE_URL=postgres://... npm test  # full contract suite against a real 
 | `GET /api/challenges?state=` · `GET /api/challenges/:habitId` | 200, 400, 404 |
 | `POST /api/missed-notes` | 201, 400, 404, 409 `NOT_MISSED` / `NOTE_EXISTS` / `CHALLENGE_ENDED` |
 | `GET /api/missed-notes` · `PATCH` / `DELETE /api/missed-notes/:id` | 200 / 204, 404, 409 `CHALLENGE_ENDED` |
-| `GET /internal/checkins` · `/internal/streaks` · `/internal/challenges` · `/internal/stats` | 200 (token required) |
+| `GET /internal/checkins` · `/internal/missed-notes` · `/internal/streaks` · `/internal/challenges` · `/internal/stats` | 200 (token required) |
+
+`GET /internal/missed-notes?userId=&from=&to=` returns `{ data: [MissedNote, ...] }` for the requested user's date range (same range validation as `/internal/checkins`). `/internal/stats` includes `activeUsers`, the number of distinct users with at least one check-in in the selected period; it exposes no user identifiers.
+
 | `DELETE /internal/habits/:habitId?userId=` | 204, idempotent |
 
 **Proposed additions (see contract-issues.md #1, #5, #7):**
@@ -73,11 +76,11 @@ UUID ids; `YYYY-MM-DD` dates in the user's time zone; timestamps without millise
 **Gateway:** forward `X-Internal-Token`, `X-User-Id`, `X-User-Role`, `X-User-Timezone`, `X-Request-Id`, and add `X-User-Week-Starts-On`.
 
 **habits-service** (internal routes, contract §6): `GET /internal/habits?userId=&ids=&includeArchived=`, `GET /internal/habits/due?userId=&date=`, `GET /internal/habits/:id?userId=` (404 if not that user's).
-The Habit object should also carry **`startDate`** and **`pausedPeriods`** (`[{from, to|null}]`). Without them streaks are wrong after a pause or across time zones (contract-issues.md #3).
+The Habit object should also carry **`startDate`** and **`pausedPeriods`** (`[{from, to|null}]`, with `to` inclusive). Ahmed is adding these fields to habits-service; streaks-service already reads them. Without them streaks are wrong after a pause or across time zones (contract-issues.md #3).
 When a habit is deleted it must call `DELETE {streaks}/internal/habits/:habitId?userId=`.
 `due` should list `times_per_week` habits every day; this service hides the ones whose weekly target is met (#2).
 
-**time-service:** call `/internal/streaks`, `/internal/challenges`, `/internal/checkins`, `/internal/stats` with `X-Internal-Token`, and forward `X-User-Timezone` and `X-User-Week-Starts-On` (or `?timezone=`) (#4). Day milestones apply to streaks with `unit: "days"` only (#7).
+**time-service:** call `/internal/streaks`, `/internal/challenges`, `/internal/checkins`, `/internal/missed-notes` (calendar `hasMissedNote`), `/internal/stats` with `X-Internal-Token`, and forward `X-User-Timezone` and `X-User-Week-Starts-On` (or `?timezone=`) (#4). Day milestones apply to streaks with `unit: "days"` only (#7).
 
 ## Key design decisions
 - **Streaks are recomputed from `streaks_checkins`** on every read, never stored as a counter, so undo/backfill can't corrupt anything and a streak that dies at midnight needs no job.

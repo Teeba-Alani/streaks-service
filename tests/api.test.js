@@ -249,12 +249,25 @@ t('internal routes: token required, data for time-service, cleanup for habits-se
   await seed(h, U1, [-2, -1].map(day));
   let r = await call('GET', `/internal/checkins?userId=${U1}&from=${day(-3)}&to=${TODAY}`, { user: null, role: null });
   assert.ok(r.body.data.filter((c) => c.habitId === h).length === 2);
+
+  const noteHabit1 = add(U1, {});
+  const noteHabit2 = add(U2, {});
+  await db.query(`INSERT INTO streaks_missed_notes (habit_id, user_id, missed_date, reason_code, note)
+    VALUES ($1, $2, $3, 'forgot', 'U1 note'), ($4, $5, $3, 'unwell', 'U2 note')`,
+  [noteHabit1, U1, day(-2), noteHabit2, U2]);
+  assert.equal((await call('GET', `/internal/missed-notes?userId=${U1}&from=${day(-3)}&to=${TODAY}`, { token: null, user: null, role: null })).status, 401);
+  r = await call('GET', `/internal/missed-notes?userId=${U1}&from=${day(-3)}&to=${TODAY}`, { user: null, role: null });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.data.length, 1);
+  assert.equal(r.body.data[0].note, 'U1 note');
+  assert.equal((await call('GET', `/internal/missed-notes?userId=${U1}&from=${TODAY}&to=${day(-3)}`, { user: null, role: null })).status, 400);
   r = await call('GET', `/internal/streaks?userId=${U1}`, { user: null, role: null });
   assert.equal(r.body.data.find((s) => s.habitId === h).currentStreak, 2);
   assert.ok(Array.isArray((await call('GET', `/internal/challenges?userId=${U1}`, { user: null, role: null })).body.data));
 
   r = await call('GET', '/internal/stats?range=30d', { user: null, role: null });
   assert.equal(r.body.range, '30d'); assert.equal(r.body.checkinsPerDay.length, 30);
+  assert.equal(r.body.activeUsers, 2);
   assert.ok(r.body.challenges.passed >= 1);
   assert.equal(JSON.stringify(r.body).includes(U1), false);                                 // no user ids in stats
 

@@ -66,10 +66,10 @@ streaks-service already reads `startDate` and `pausedPeriods` when present. With
 **Problems:**
 - "Set once" needs storage, but the tables listed (`streaks_checkins`, `streaks_streaks`, `streaks_missed_notes`) have none.
 - `streaks_streaks` cannot be right: a stored streak goes stale at midnight with no job to update it. The code recomputes from check-ins and does not use it.
-- Admin analytics needs `challenges: { active, passed, failed }`. `passed/failed` need all users' ended challenges, but habits-service only offers per-user reads, and nothing says who supplies `active`.
+- Admin analytics needs `challenges: { active, passed, failed }`. `passed/failed` need all users' ended challenges, but habits-service only offers per-user reads, and nothing says who supplies `active`. It also needs `activeUsers` (distinct users with at least one check-in in the selected range).
 - Results are only stored the first time an ended challenge is read, so platform totals undercount challenges nobody has opened.
 
-**Fix:** add `streaks_challenge_results` to §2 (done in migration `001`), drop `streaks_streaks`, and either add a habits-service bulk route (e.g. `GET /internal/challenges/ended?since=`) plus a daily job that finalizes results, or accept the undercount. Say that habits-service supplies `challenges.active`.
+**Fix:** add `streaks_challenge_results` to §2 (done in migration `001`), drop `streaks_streaks`, and either add a habits-service bulk route (e.g. `GET /internal/challenges/ended?since=`) plus a daily job that finalizes results, or accept the undercount. Say that habits-service supplies `challenges.active`. streaks-service now supplies `activeUsers` as a distinct-user count from check-ins in the selected date range; this aggregate contains no user identifiers.
 
 ## 9. Wrong or conflicting error rules on check-ins
 **Where:** §5.3 `POST /api/checkins`, §4.8, §8 step 7
@@ -100,3 +100,9 @@ Also: §3.3 says the gateway removes `X-User-*` headers. It should also overwrit
 - **§5.2 route order:** `GET /api/habits/due` and `/api/habits/tags` must be declared before `GET /api/habits/:id`, otherwise they hit "id is not a UUID" (`400`).
 - **User story 13 vs §5.4 calendar:** the story promises "completed, **partial** and missed" days but the calendar `status` examples have only `done | missed | today | future`. Add `partial`.
 - **§3.4 vs §3.6:** "unknown fields are rejected" is written for bodies. Say whether unknown query parameters are rejected too (the code ignores them but validates `sort`).
+
+## Additive time-service calendar support (contract-compatible)
+
+- `GET /internal/missed-notes?userId=&from=&to=` is implemented for time-service's calendar `hasMissedNote` flag. It requires `X-Internal-Token`, uses the same date and maximum-range validation as `/internal/checkins`, and returns `{ data: [MissedNote, ...] }` for only the requested user.
+- `GET /internal/stats` now includes `activeUsers`, the number of distinct users with at least one check-in in the requested range; no user IDs are returned.
+- habits-service is adding `startDate` and `pausedPeriods: [{ from, to }]` to its internal Habit representation; `to` is inclusive. streaks-service already consumes these optional fields.

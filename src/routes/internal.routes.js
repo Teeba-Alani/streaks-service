@@ -5,6 +5,7 @@ const s = require('./schemas');
 const c = require('../controllers/internal.controller');
 
 router.get('/checkins', validate({ query: s.internalCheckinsQuery }), c.checkins);        // time-service
+router.get('/missed-notes', validate({ query: s.internalCheckinsQuery }), c.missedNotes); // time-service (calendar)
 router.get('/streaks', validate({ query: s.internalUserQuery }), c.streaks);              // time-service
 router.get('/challenges', validate({ query: s.internalUserQuery }), c.challenges);        // time-service
 router.get('/stats', validate({ query: s.internalStatsQuery }), c.stats);                 // time-service (admin analytics)

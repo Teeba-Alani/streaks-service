@@ -64,6 +64,13 @@ async function deleteByHabit(habitId, userId) {
   await query('DELETE FROM streaks_checkins WHERE habit_id = $1 AND user_id = $2', [habitId, userId]);
 }
 
+/** Platform total for admin analytics: users with at least one check-in in the range. No user data. */
+async function countActiveUsers(from, to) {
+  const { rows } = await query(
+    'SELECT count(DISTINCT user_id)::int AS n FROM streaks_checkins WHERE checkin_date BETWEEN $1 AND $2', [from, to]);
+  return rows[0].n;
+}
+
 /** Admin stats: totals only, no user ids ever leave this query. */
 async function countsPerDay(from, to) {
   const { rows } = await query(
@@ -94,4 +101,4 @@ async function listFinalizeCandidates({ cutoff, after, limit }) {
   return rows;
 }
 
-module.exports = { listFinalizeCandidates, insert, findById, deleteById, mapByHabit, listPaged, listRange, deleteByHabit, countsPerDay };
+module.exports = { listFinalizeCandidates, insert, findById, deleteById, mapByHabit, listPaged, listRange, deleteByHabit, countActiveUsers, countsPerDay };

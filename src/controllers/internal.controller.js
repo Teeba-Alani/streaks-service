@@ -18,6 +18,10 @@ exports.checkins = async (req, res) => {
   const { userId, from, to } = req.valid.query;
   res.json(await internal.getCheckIns(userId, from, to));
 };
+exports.missedNotes = async (req, res) => {
+  const { userId, from, to } = req.valid.query;
+  res.json(await internal.getMissedNotes(userId, from, to));
+};
 exports.streaks = async (req, res) => res.json(await streaks.getStreaks(ctxFor(req)));
 exports.challenges = async (req, res) => res.json(await streaks.getChallenges(ctxFor(req)));
 exports.deleteHabit = async (req, res) => {

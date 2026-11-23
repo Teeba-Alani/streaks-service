@@ -49,8 +49,16 @@ async function keysSince(userId, since) {
   return new Set(rows.map((r) => `${r.habit_id}|${r.missed_date}`));
 }
 
+/** Every note of one user in a date range (internal route for time-service's calendar). */
+async function listRange(userId, from, to) {
+  const { rows } = await query(
+    `SELECT * FROM streaks_missed_notes WHERE user_id = $1 AND missed_date BETWEEN $2 AND $3
+      ORDER BY missed_date, created_at`, [userId, from, to]);
+  return rows;
+}
+
 async function deleteByHabit(habitId, userId) {
   await query('DELETE FROM streaks_missed_notes WHERE habit_id = $1 AND user_id = $2', [habitId, userId]);
 }
 
-module.exports = { insert, findById, update, remove, listPaged, keysSince, deleteByHabit };
+module.exports = { insert, findById, update, remove, listPaged, listRange, keysSince, deleteByHabit };
