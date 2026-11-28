@@ -39,6 +39,8 @@ if ! aws kms describe-key --key-id "$KEY_ALIAS" >/dev/null 2>&1; then
   KEY_ID="$(aws kms create-key --description "habit-tracker secrets" --query KeyMetadata.KeyId --output text)"
   aws kms create-alias --alias-name "$KEY_ALIAS" --target-key-id "$KEY_ID"
 fi
+# NEW: always look up the key ARN (just created or already existing)
+KEY_ARN="$(aws kms describe-key --key-id "$KEY_ALIAS" --query KeyMetadata.Arn --output text)"
 
 # ---- 2. SSM: the shared token, encrypted with that key (contract 3.3)
 step "SSM parameter $PARAM (SecureString, encrypted with $KEY_ALIAS)"
@@ -61,15 +63,29 @@ step "S3 bucket $BUCKET"
 aws s3api create-bucket --bucket "$BUCKET" >/dev/null 2>&1 || true
 
 # ---- 6. IAM: least-privilege roles (templates in infra/iam, placeholders filled in here)
-render() { sed -e "s|__ACCOUNT_ID__|$ACCOUNT|g" -e "s|__REGION__|$REGION|g" -e "s|__BUCKET__|$BUCKET|g" "$1"; }
+# CHANGED: also replaces __KEY_ARN__
+render() { sed -e "s|__ACCOUNT_ID__|$ACCOUNT|g" -e "s|__REGION__|$REGION|g" -e "s|__BUCKET__|$BUCKET|g" -e "s|__KEY_ARN__|$KEY_ARN|g" "$1"; }
 make_role() {   # $1 role name, $2 policy template, $3 trust policy
   render "$INFRA/iam/$2" > "/tmp/$1-policy.json"
   cp "$INFRA/iam/$3" "/tmp/$1-trust.json"
   aws iam get-role --role-name "$1" >/dev/null 2>&1 \
     || aws iam create-role --role-name "$1" --assume-role-policy-document "file:///tmp/$1-trust.json" >/dev/null
   POLICY_ARN="arn:aws:iam::$ACCOUNT:policy/$1-policy"
-  aws iam get-policy --policy-arn "$POLICY_ARN" >/dev/null 2>&1 \
-    || aws iam create-policy --policy-name "$1-policy" --policy-document "file:///tmp/$1-policy.json" >/dev/null
+  # CHANGED: an existing policy gets the new document as its default version
+  if aws iam get-policy --policy-arn "$POLICY_ARN" >/dev/null 2>&1; then
+    # IAM allows at most 5 versions: free a slot by deleting the oldest non-default one
+    VERSION_COUNT="$(aws iam list-policy-versions --policy-arn "$POLICY_ARN" \
+      --query 'length(Versions)' --output text)"
+    if [ "$VERSION_COUNT" -ge 5 ]; then
+      OLDEST="$(aws iam list-policy-versions --policy-arn "$POLICY_ARN" \
+        --query 'sort_by(Versions[?IsDefaultVersion==`false`], &CreateDate)[0].VersionId' --output text)"
+      aws iam delete-policy-version --policy-arn "$POLICY_ARN" --version-id "$OLDEST"
+    fi
+    aws iam create-policy-version --policy-arn "$POLICY_ARN" \
+      --policy-document "file:///tmp/$1-policy.json" --set-as-default >/dev/null
+  else
+    aws iam create-policy --policy-name "$1-policy" --policy-document "file:///tmp/$1-policy.json" >/dev/null
+  fi
   aws iam attach-role-policy --role-name "$1" --policy-arn "$POLICY_ARN"
 }
 step "IAM roles streaks-service-role and streaks-lambda-role"
@@ -97,5 +113,16 @@ if [ -f "$LAMBDA_ZIP" ]; then
 else
   echo "(skipped Lambda: $LAMBDA_ZIP not found. Run 'npm run build:lambda' first, then run this script again.)"
 fi
+
+# NEW: guard. Rendered policies must name the key ARN and contain no wildcard key or leftover placeholder.
+step "Checking rendered IAM policies"
+for f in /tmp/*-policy.json; do
+  [ -f "$f" ] || continue
+  if grep -q 'key/\*' "$f" || grep -q '__' "$f"; then
+    echo "ERROR: $f still contains 'key/*' or an unreplaced __PLACEHOLDER__" >&2
+    exit 1
+  fi
+done
+echo "Policy check passed."
 
 echo "Floci is ready: KMS, SSM, Secrets Manager, CloudWatch Logs, S3, IAM$( [ -f "$LAMBDA_ZIP" ] && echo ', Lambda + schedule')."

@@ -95,3 +95,14 @@ One database per service. Pooled URL (`-pooler`) for `DATABASE_URL`, direct URL 
 
 ## Frontend notes (React)
 Only call the gateway. Send `X-User-Timezone`. Never build "today" with `toISOString()`. Use the `streak`/`challengeProgress` returned by `POST`/`DELETE /api/checkins` to update the UI without refetching; make the checkbox optimistic and roll back on error. Refetch on window focus (a tab left open overnight has a stale "today"). After loading the checklist call `GET /api/missed-notes/pending`; show the form with options from `/reasons`; when "other" is picked require the text field; remember "not now" locally. Show `completedDays / dueDaysTotal` for challenges and `weekProgress` ("2 of 3 this week") for `times_per_week`. Show `unit` ("weeks") next to those streaks.
+
+## IAM permissions (Floci / AWS)
+
+Two least-privilege roles are created by `scripts/floci-init.sh` from the templates in `infra/iam/`:
+
+- `streaks-service-role` (`service-policy.json`): read the internal token from SSM, read the database URL from Secrets Manager, write its own CloudWatch logs.
+- `streaks-lambda-role` (`lambda-policy.json`): read the internal token from SSM, write daily reports to S3 under `stats/`, write its own CloudWatch logs.
+
+kms:Decrypt only on the project key (habit-tracker secrets), not on every key in the account.
+
+The templates contain placeholders (`__ACCOUNT_ID__`, `__REGION__`, `__BUCKET__`, `__KEY_ARN__`) that the script fills in. Running the script again also updates policies that already exist, and it fails if a rendered policy still contains `key/*` or an unreplaced placeholder.

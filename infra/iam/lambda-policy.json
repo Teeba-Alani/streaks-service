@@ -4,7 +4,7 @@
     { "Sid": "ReadInternalToken", "Effect": "Allow", "Action": "ssm:GetParameter",
       "Resource": "arn:aws:ssm:__REGION__:__ACCOUNT_ID__:parameter/habit-tracker/internal-token" },
     { "Sid": "DecryptWithProjectKey", "Effect": "Allow", "Action": "kms:Decrypt",
-      "Resource": "arn:aws:kms:__REGION__:__ACCOUNT_ID__:key/*" },
+      "Resource": "__KEY_ARN__" },
     { "Sid": "WriteDailyReports", "Effect": "Allow", "Action": "s3:PutObject",
       "Resource": "arn:aws:s3:::__BUCKET__/stats/*" },
     { "Sid": "WriteOwnLogs", "Effect": "Allow",

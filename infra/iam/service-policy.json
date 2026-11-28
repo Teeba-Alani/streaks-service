@@ -6,7 +6,7 @@
     { "Sid": "ReadDatabaseSecret", "Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
       "Resource": "arn:aws:secretsmanager:__REGION__:__ACCOUNT_ID__:secret:habit-tracker/streaks/database-url*" },
     { "Sid": "DecryptWithProjectKey", "Effect": "Allow", "Action": "kms:Decrypt",
-      "Resource": "arn:aws:kms:__REGION__:__ACCOUNT_ID__:key/*" },
+      "Resource": "__KEY_ARN__" },
     { "Sid": "WriteOwnLogs", "Effect": "Allow",
       "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
       "Resource": [
