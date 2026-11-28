@@ -2,7 +2,7 @@
 
 Check-ins, streaks, challenge progress and missed-day notes for the habit tracker.
 Built against `gateway/docs/api-contract.md` v0.1. Problems found in the contract are in **`contract-issues.md`**.
-Stack: Node 18+, Express 5, `pg` (Neon Postgres), zod. Port **3002**.
+Stack: Node 18+, Express 5, PostgreSQL via `pg`, zod. Port **3002**.
 
 ```
 Browser ──▶ Gateway :3000 ──▶ streaks-service :3002 ──▶ habits-service :3001   (pull: due habits, habit details)
@@ -15,13 +15,13 @@ streaks-service owns only `streaks_*` tables and never reads another service's d
 ## Folder structure
 ```
 migrations/001_init.sql        streaks_checkins, streaks_missed_notes, streaks_challenge_results
-scripts/migrate.js             npm run migrate  (direct Neon URL)
+scripts/migrate.js             npm run migrate (direct PostgreSQL URL)
 tests/engine.test.js           unit tests: streak + challenge rules (no DB)
 tests/api.test.js              contract tests: real Postgres + fake habits-service
 src/
   server.js · app.js
   config/env.js                validated env vars
-  db/pool.js                   Neon pool
+  db/pool.js                   PostgreSQL pool
   domain/                      PURE logic (no DB, no HTTP)
     streakEngine.js            streaks: daily, weekdays, times_per_week, paused days
     challengeEngine.js         challenge progress + pass/fail (CHALLENGE_PASS_RATE)
@@ -36,10 +36,17 @@ src/
 ```
 Layers: **routes → controllers → services → repositories → DB**; `domain/` is pure and used by services.
 
-## Run
+## Run with the team stack
+
+Use the [gateway repository](https://github.com/Teeba-Alani/habitTracker-gateway) for the full app. The [Floci EC2 deployment](https://github.com/Teeba-Alani/habitTracker-gateway/tree/main/aws) uses PostgreSQL 16 on a dedicated emulated EC2 instance. The quicker Docker Compose mode uses a PostgreSQL container. Both modes supply `DATABASE_URL` and run the Service B migrations. Service B owns only the `streaks_*` tables.
+
+## Standalone development
+
+Set the database URL, internal token and Service A URL in `.env` before migrating.
+
 ```bash
 npm install
-cp .env.example .env     # Neon URLs, INTERNAL_TOKEN, HABITS_SERVICE_URL
+cp .env.example .env
 npm run migrate
 npm run dev
 npm test                                   # engine tests (API tests are skipped without a database)
@@ -90,8 +97,9 @@ When a habit is deleted it must call `DELETE {streaks}/internal/habits/:habitId?
 - **No foreign keys** to other services' tables; cleanup arrives through `DELETE /internal/habits/:habitId`.
 - **Checklist asks habits-service for due habits** and returns `503 SERVICE_UNAVAILABLE` if it does not answer in time (`HABITS_TIMEOUT_MS`, default 2500 ms).
 
-## Neon notes
-One database per service. Pooled URL (`-pooler`) for `DATABASE_URL`, direct URL for `npm run migrate`. `sslmode=require`. Free-tier compute sleeps when idle, so the first query can take a second or two (timeout + one retry are built in). `/ready` pings the DB; don't poll it every few seconds. DATE columns are parsed as plain strings in `db/pool.js` (do not remove). Use a Neon branch for dev/staging.
+## PostgreSQL notes
+
+Use `DATABASE_URL` for runtime and optionally `DATABASE_URL_DIRECT` for a separate migration connection. Use the TLS settings required by your database host. `/ready` checks database connectivity. DATE columns are parsed as plain strings in `db/pool.js`.
 
 ## Frontend notes (React)
 Only call the gateway. Send `X-User-Timezone`. Never build "today" with `toISOString()`. Use the `streak`/`challengeProgress` returned by `POST`/`DELETE /api/checkins` to update the UI without refetching; make the checkbox optimistic and roll back on error. Refetch on window focus (a tab left open overnight has a stale "today"). After loading the checklist call `GET /api/missed-notes/pending`; show the form with options from `/reasons`; when "other" is picked require the text field; remember "not now" locally. Show `completedDays / dueDaysTotal` for challenges and `weekProgress` ("2 of 3 this week") for `times_per_week`. Show `unit` ("weeks") next to those streaks.

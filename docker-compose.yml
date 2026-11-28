@@ -40,7 +40,7 @@ services:
     entrypoint: ["/bin/sh", "/init/floci-init.sh"]
     restart: "no"
 
-  postgres:                           # swap for Neon by changing the secret value in floci-init (then this is not needed)
+  postgres:                           # standalone database; the team gateway owns PostgreSQL in the full stack
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: postgres
